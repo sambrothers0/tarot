@@ -1,13 +1,22 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { columnAt, columnPositions, describeColumn, layerPins, sameColumn } from './columns'
-import { layerStyle } from './layers'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  columnAt,
+  columnKey,
+  columnPositions,
+  describeColumn,
+  layerPins,
+  markColumns,
+  sameColumn,
+} from './columns'
+import { layerStyle, notedStyle } from './layers'
+import type { LayerStyle } from './layers'
 import { CoordinateReadout, CopyToast, Crosshair, KeyboardHint, ZoomControls } from './MapHud'
 import { MapTooltip } from './MapTooltip'
 import { drawMap } from './render'
-import type { BlockMatch, Hovered, MapLayer, View } from './types'
+import type { BlockMatch, Hovered, MapLayer, PinNote, View } from './types'
 import { useCopyToast } from './useCopyToast'
 import { useInertia } from './useInertia'
-import { clamp, fitView, MAX_PPB, MIN_PPB, projection } from './view'
+import { clamp, fitView, MAX_PPB, MIN_PPB, projection, wheelZoom } from './view'
 
 export type { BlockMatch, MapLayer } from './types'
 
@@ -44,11 +53,15 @@ type Props = {
   // that reads pins — hover, copy, N/P and Fit — so the map behaves as if
   // those blocks had never been scanned. The view stays where it is.
   hidden?: ReadonlySet<number>
+  // Notes on pins, and who to tell when one is clicked. Kept scans only.
+  notes?: PinNote[]
+  onPick?: (x: number, z: number, note: PinNote | undefined) => void
 }
 
+const NO_NOTES: PinNote[] = []
 const NONE_HIDDEN: ReadonlySet<number> = new Set()
 
-export function WorldMap({ matches, layers, hidden = NONE_HIDDEN }: Props) {
+export function WorldMap({ matches, layers, hidden = NONE_HIDDEN, notes = NO_NOTES, onPick }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
@@ -59,9 +72,11 @@ export function WorldMap({ matches, layers, hidden = NONE_HIDDEN }: Props) {
   const matchesRef = useRef<BlockMatch[]>(matches)
   // Distinct columns in scan order, the stops N/P step through.
   const pinsRef = useRef<Int32Array>(new Int32Array(0))
-  // What the canvas actually plots: per layer, its distinct columns. Both are
-  // derived once per result (and per legend toggle) in the effect below.
+  // What the canvas actually plots: runs of distinct columns, each with its
+  // look, topmost first. All derived once per result (and per legend toggle) in the effect below.
   const layerPinsRef = useRef<Int32Array[]>([])
+  const stylesRef = useRef<LayerStyle[]>([])
+  const labelsRef = useRef<{ x: number; z: number; text: string }[]>([])
   const layersRef = useRef<MapLayer[]>(layers)
   // Which result the view was last fitted to, so a legend toggle doesn't refit.
   const fittedForRef = useRef<BlockMatch[] | null>(null)
@@ -86,6 +101,18 @@ export function WorldMap({ matches, layers, hidden = NONE_HIDDEN }: Props) {
   const helpId = useId()
 
   const { toast, copyColumn } = useCopyToast()
+  const marks = useMemo(() => markColumns(matches, notes), [matches, notes])
+  const noteOn = (column: Hovered) => marks.get(columnKey(column.x, column.z))
+  const pick = (column: Hovered) => {
+    copyColumn(column)
+    onPick?.(column.x, column.z, noteOn(column))
+  }
+  // A column in words, led by its note.
+  const describe = (column: Hovered) => {
+    const note = noteOn(column)
+    const lead = [note?.title, note?.note, note?.faded ? 'greyed out' : ''].filter(Boolean)
+    return [...lead, describeColumn(column, layersRef.current)].join('. ')
+  }
 
   // The column under a point on the canvas, in the live view.
   const columnHere = useCallback(
@@ -113,13 +140,14 @@ export function WorldMap({ matches, layers, hidden = NONE_HIDDEN }: Props) {
     // Auto-fit on the first frame after the matches change. Done here (inside an
     // rAF/observer callback) rather than in an effect so its setState is allowed.
     if (!didFitRef.current) fit()
-    const layerCount = layersRef.current.length
     drawMap(ctx, {
       size,
       dpr: dprRef.current,
       view: viewRef.current,
       pins: layerPinsRef.current,
-      styles: Array.from({ length: layerCount }, (_, i) => layerStyle(i, layerCount)),
+      styles: stylesRef.current,
+      shaped: layersRef.current.length > 1,
+      labels: labelsRef.current,
       hovered: hoveredRef.current,
     })
   }, [fit])
@@ -173,9 +201,7 @@ export function WorldMap({ matches, layers, hidden = NONE_HIDDEN }: Props) {
   useEffect(() => {
     const visible = hidden.size === 0 ? matches : matches.filter((m) => !hidden.has(m.layer))
     matchesRef.current = visible
-    layersRef.current = layers
     pinsRef.current = columnPositions(visible)
-    layerPinsRef.current = layerPins(visible, layers.length)
     pinIndexRef.current = -1
     hoveredRef.current = null
     if (fittedForRef.current !== matches) {
@@ -183,7 +209,38 @@ export function WorldMap({ matches, layers, hidden = NONE_HIDDEN }: Props) {
       didFitRef.current = false
     }
     scheduleDraw()
-  }, [matches, layers, hidden, scheduleDraw])
+  }, [matches, hidden, scheduleDraw])
+
+  // What to stamp, and how. Apart from the effect above so that saving a note
+  // restyles its pin without losing the keyboard's place among them.
+  useEffect(() => {
+    layersRef.current = layers
+    const visible = matchesRef.current
+    // Coloured pins go on top of the plain ones and greyed-out pins beneath.
+    const run = (some: BlockMatch[], note?: PinNote) =>
+      layerPins(some, layers.length).map((pins, i) => {
+        const style = layerStyle(i, layers.length)
+        return { pins, style: note ? notedStyle(style, note) : style }
+      })
+    const noted = new Map<PinNote, BlockMatch[]>(notes.map((note) => [note, []]))
+    const plain =
+      marks.size === 0
+        ? visible
+        : visible.filter((m) => {
+            const note = marks.get(columnKey(m.x, m.z))
+            if (note) noted.get(note)?.push(m)
+            return !note
+          })
+    const runs = (faded: boolean) =>
+      [...noted].filter(([n]) => n.faded === faded).flatMap(([n, some]) => run(some, n))
+    const ordered = [...runs(false), ...run(plain), ...runs(true)]
+    layerPinsRef.current = ordered.map((r) => r.pins)
+    stylesRef.current = ordered.map((r) => r.style)
+    labelsRef.current = [...noted]
+      .filter(([n, some]) => n.title && !n.faded && some.length > 0)
+      .map(([n]) => ({ x: n.x, z: n.z, text: n.title }))
+    scheduleDraw()
+  }, [matches, layers, hidden, notes, marks, scheduleDraw])
 
   // Cancel any in-flight frame when the map unmounts. We MUST null the ref after
   // cancelling: under StrictMode the component mounts, unmounts, then remounts,
@@ -215,15 +272,7 @@ export function WorldMap({ matches, layers, hidden = NONE_HIDDEN }: Props) {
       const before = projection(view, size)
       const beforeX = before.toWx(px)
       const beforeZ = before.toWz(py)
-      // Normalise line-mode wheels (~1 per notch) to pixel-mode (~100) so the
-      // step feels the same across devices.
-      const delta = event.deltaMode === 1 ? event.deltaY * 100 : event.deltaY
-      // A trackpad pinch arrives as ctrl+wheel with much smaller per-event deltas
-      // than a mouse notch (but many events per gesture). Give it a higher gain
-      // so a pinch zooms at about the same rate as the wheel; both sit between the
-      // original speed and the faster pass — quicker than first, gentler than peak.
-      const gain = event.ctrlKey ? 0.017 : 0.00425
-      const ppb = clamp(view.ppb * Math.exp(-delta * gain), MIN_PPB, MAX_PPB)
+      const ppb = clamp(view.ppb * wheelZoom(event), MIN_PPB, MAX_PPB)
       // Keep the world point under the cursor pinned in place.
       view.cx = beforeX - (px - size.w / 2) / ppb
       view.cz = beforeZ - (py - size.h / 2) / ppb
@@ -305,7 +354,7 @@ export function WorldMap({ matches, layers, hidden = NONE_HIDDEN }: Props) {
         event.preventDefault()
         setKeyboard(true)
         const column = centre()
-        if (column) copyColumn(column)
+        if (column) pick(column)
         else setAnnouncement('Nothing under the crosshair to copy')
         return
       }
@@ -333,10 +382,10 @@ export function WorldMap({ matches, layers, hidden = NONE_HIDDEN }: Props) {
 
     if (event.key.toLowerCase() === 'n' || event.key.toLowerCase() === 'p') {
       if (column) {
-        message = `Location ${(pinIndexRef.current + 1).toLocaleString()} of ${count.toLocaleString()}: ${describeColumn(column, layersRef.current)}`
+        message = `Location ${(pinIndexRef.current + 1).toLocaleString()} of ${count.toLocaleString()}: ${describe(column)}`
       }
     } else if (message == null && column && !sameColumn(before, column)) {
-      message = describeColumn(column, layersRef.current)
+      message = describe(column)
     }
     if (message != null) setAnnouncement(message)
   }
@@ -401,7 +450,7 @@ export function WorldMap({ matches, layers, hidden = NONE_HIDDEN }: Props) {
     if (drag.moved < CLICK_SLOP && event.type === 'pointerup') {
       const { px, py } = localPoint(event)
       const column = columnHere(px, py)
-      if (column) copyColumn(column)
+      if (column) pick(column)
     }
     if (performance.now() - drag.lastT > STALE_RELEASE_MS) {
       velRef.current.vx = 0
@@ -456,7 +505,9 @@ export function WorldMap({ matches, layers, hidden = NONE_HIDDEN }: Props) {
       {keyboard ? <Crosshair /> : null}
       {keyboard ? <KeyboardHint /> : null}
       {readout ? <CoordinateReadout x={readout.x} z={readout.z} /> : null}
-      {hovered ? <MapTooltip hovered={hovered} layers={layers} keyboard={keyboard} /> : null}
+      {hovered ? (
+        <MapTooltip hovered={hovered} layers={layers} note={noteOn(hovered)} keyboard={keyboard} />
+      ) : null}
       {toast ? <CopyToast toast={toast} /> : null}
 
       {/* Screen-reader side. The help is what the canvas is described by; the

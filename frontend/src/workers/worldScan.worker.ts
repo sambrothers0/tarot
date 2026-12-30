@@ -123,7 +123,7 @@ async function scanWorld(request: WorldScanRequest): Promise<ScanTotals> {
     const names = [...worlds].sort().join(', ')
     throw new Error(
       `That selection holds ${worlds.size} worlds (${names}). ` +
-        'Pick a single world — the folder that contains level.dat, or a zip of it.',
+        'Pick a single world: the folder that contains level.dat, or a zip of it.',
     )
   }
   if (directories.size > 1) {

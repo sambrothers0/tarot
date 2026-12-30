@@ -91,6 +91,8 @@ class SavedScan(Base):
     # A few dozen [x, z] pairs, so the list can draw thumbnails without blobs;
     # [x, z, block] when the scan holds several blocks.
     preview: Mapped[list[list[int]]] = mapped_column(JSON)
+    # The person's notes on the map's pins, as schemas.Pin; null until the first.
+    pins: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     # Deferred: listing scans must never pull every blob off the database.
     coords: Mapped[bytes] = deferred(mapped_column(LargeBinary, nullable=False))
     # len(coords), kept alongside so quotas are a SUM over a small column.

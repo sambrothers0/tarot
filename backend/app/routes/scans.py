@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session as DbSession
 from ..config import Settings, get_settings
 from ..db import get_db
 from ..models import SavedScan, User
-from ..schemas import ScanIn, ScanOut, ScanRename
+from ..schemas import PinsIn, ScanIn, ScanOut, ScanRename
 from ..security import current_user
 
 router = APIRouter(prefix="/scans", tags=["scans"])
@@ -97,7 +97,7 @@ def read_coords(
     )
     if coords is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Reading not found")
-    # A saved scan never changes, so the browser may keep it: reopening a map
+    # A saved scan's coordinates never change, so the browser may keep it: reopening a map
     # costs no egress (Cloud Run's free tier allows 1 GB a month).
     return Response(
         content=coords,
@@ -119,6 +119,24 @@ def rename_scan(
     if scan is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Reading not found")
     scan.name = (body.name or "").strip() or None
+    db.commit()
+    return scan
+
+
+@router.put("/{scan_id}/pins", response_model=ScanOut)
+def save_pins(
+    scan_id: uuid.UUID,
+    body: PinsIn,
+    user: Annotated[User, Depends(current_user)],
+    db: Annotated[DbSession, Depends(get_db)],
+) -> SavedScan:
+    """Replace the scan's pin notes."""
+    scan = db.scalar(
+        select(SavedScan).where(SavedScan.id == scan_id, SavedScan.user_id == user.id)
+    )
+    if scan is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Reading not found")
+    scan.pins = [p.model_dump() for p in body.pins]
     db.commit()
     return scan
 

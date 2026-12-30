@@ -58,8 +58,8 @@ export function SignInDialog({ open, onClose, onSignedIn }: Props) {
             Sign in to keep this reading
           </h2>
           <p className="mt-3 text-sm leading-6 text-slate-300">
-            Readings you keep live with your Google account, so any map can be reopened later — on
-            any device, without scanning again.
+            Readings are saved to your Google account, so you can open the map again on any device
+            without rescanning.
           </p>
 
           <ul className="mt-5 grid w-full gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left text-xs leading-5 text-slate-400">

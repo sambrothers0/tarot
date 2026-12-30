@@ -94,7 +94,7 @@ def test_cors_rejects_unlisted_methods(client: TestClient) -> None:
         "/me",
         headers={
             "Origin": "http://localhost:5173",
-            "Access-Control-Request-Method": "PUT",
+            "Access-Control-Request-Method": "TRACE",
         },
     )
     assert res.status_code == 400

@@ -14,6 +14,8 @@
 // A scan of a single block keeps the plain white dot the map always drew: one
 // series needs no key, and the white reads as the portal's light.
 
+import type { PinNote } from './types'
+
 export type Shape = 'circle' | 'square' | 'diamond' | 'triangle' | 'ring' | 'cross'
 
 export type LayerStyle = { color: string; shape: Shape }
@@ -32,6 +34,15 @@ const SOLO_STYLE: LayerStyle = { color: '#ffffff', shape: 'circle' }
 /** The style for `layer` in a scan of `layerCount` blocks. */
 export const layerStyle = (layer: number, layerCount: number): LayerStyle =>
   layerCount <= 1 ? SOLO_STYLE : LAYER_STYLES[layer % LAYER_STYLES.length]
+
+// A greyed-out pin: slate, 4:1 on the pane, so it recedes but can be found.
+const FADED = '#64748b'
+
+/** The layer's style as a note recolours it. The shape still names the block. */
+export const notedStyle = (style: LayerStyle, note: PinNote): LayerStyle => ({
+  shape: style.shape,
+  color: note.faded ? FADED : (LAYER_STYLES[note.color ?? -1]?.color ?? style.color),
+})
 
 // The glyph as an SVG path centred on (cx, cy) with nominal radius r. One
 // geometry serves both the canvas (as a Path2D) and the HTML swatches (as an

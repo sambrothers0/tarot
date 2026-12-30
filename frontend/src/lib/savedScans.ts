@@ -1,4 +1,4 @@
-import type { BlockMatch, MapLayer } from '../components/worldmap/types'
+import type { BlockMatch, MapLayer, PinNote } from '../components/worldmap/types'
 import { apiFetch, apiFetchBytes } from './api'
 import { packCoords, toBase64, unpackCoords } from './coordsCodec'
 import type { Dimension, ScanResult, SourceKind } from './scanOptions'
@@ -27,6 +27,8 @@ export type SavedScanSummary = {
   // A sample of distinct X/Z columns, so the list can sketch each scan's shape
   // without downloading its coordinates; the third number is the layer.
   preview: PreviewPoint[]
+  // The person's notes on the map's pins.
+  pins: PinNote[]
 }
 
 export type PreviewPoint = [x: number, z: number, layer: number]
@@ -43,6 +45,7 @@ type ScanRow = {
   truncated: boolean
   blocks: { block_type: string; count: number; truncated: boolean }[] | null
   preview: ([number, number] | [number, number, number])[]
+  pins: PinNote[] | null
 }
 
 const fromRow = (row: ScanRow): SavedScanSummary => ({
@@ -57,6 +60,7 @@ const fromRow = (row: ScanRow): SavedScanSummary => ({
   count: row.count,
   truncated: row.truncated,
   preview: row.preview.map(([x, z, layer = 0]) => [x, z, layer]),
+  pins: row.pins ?? [],
 })
 
 /**
@@ -123,6 +127,15 @@ export async function renameSavedScan(id: string, name: string): Promise<SavedSc
   const row = await apiFetch<ScanRow>(`/scans/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: JSON.stringify({ name: name.trim() || null }),
+  })
+  return fromRow(row)
+}
+
+/** Replaces every pin note the scan has. */
+export async function savePins(id: string, pins: PinNote[]): Promise<SavedScanSummary> {
+  const row = await apiFetch<ScanRow>(`/scans/${encodeURIComponent(id)}/pins`, {
+    method: 'PUT',
+    body: JSON.stringify({ pins }),
   })
   return fromRow(row)
 }

@@ -192,3 +192,41 @@ def test_rejects_inconsistent_blocks(client: TestClient) -> None:
     # A single-block scan can't point its preview past block 0.
     res = client.post("/scans", json=scan_body(preview=[[1, 2, 1]]), headers=auth(token))
     assert res.status_code == 422
+
+
+def test_pin_notes_replace_the_list_and_stay_private(client: TestClient) -> None:
+    alice = sign_in(client, "alice")["token"]
+    bob = sign_in(client, "bob")["token"]
+    saved = client.post("/scans", json=scan_body(), headers=auth(alice)).json()
+    assert saved["pins"] is None
+    url = f"/scans/{saved['id']}/pins"
+
+    pin = {"x": 1, "z": -2, "title": "Base", "note": "Old hub", "color": 2, "faded": True}
+    res = client.put(url, json={"pins": [pin]}, headers=auth(alice))
+    assert res.status_code == 200, res.text
+    assert client.get("/scans", headers=auth(alice)).json()[0]["pins"] == [pin]
+
+    assert client.put(url, json={"pins": []}, headers=auth(bob)).status_code == 404
+    assert client.put(url, json={"pins": []}).status_code == 401
+    for bad in (
+        [pin, pin],
+        [pin | {"color": 6}],
+        [pin | {"title": "x" * 61}],
+        [pin | {"note": "x" * 301}],
+        [pin | {"x": 30_000_001}],
+        [{"x": i, "z": 0} for i in range(101)],
+    ):
+        assert client.put(url, json={"pins": bad}, headers=auth(alice)).status_code == 422
+
+    assert client.put(url, json={"pins": []}, headers=auth(alice)).json()["pins"] == []
+
+
+def test_browsers_may_put_pins(client: TestClient) -> None:
+    res = client.options(
+        "/scans/x/pins",
+        headers={
+            "Origin": get_settings().allowed_origins[0],
+            "Access-Control-Request-Method": "PUT",
+        },
+    )
+    assert res.status_code == 200

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clamp, fitView, MAX_PPB, MIN_PPB, niceStep, projection } from './view'
+import { clamp, fitView, MAX_PPB, MIN_PPB, niceStep, projection, wheelZoom } from './view'
 
 const size = { w: 800, h: 600 }
 
@@ -76,6 +76,25 @@ describe('fitView', () => {
       size,
     )
     expect(v.ppb).toBe(MIN_PPB)
+  })
+})
+
+describe('wheelZoom', () => {
+  const wheel = (deltaY: number, deltaMode = 0, ctrlKey = false) =>
+    wheelZoom({ deltaY, deltaMode, ctrlKey })
+
+  it('caps one event, however far the mouse says it scrolled', () => {
+    expect(wheel(-100)).toBeLessThan(1.25)
+    expect(wheel(-1000)).toBe(wheel(-100))
+    expect(wheel(-3, 1)).toBeLessThan(1.25) // Firefox: three lines a notch
+    expect(wheel(-1, 2)).toBeLessThan(1.25)
+    expect(wheel(-100, 0, true)).toBeLessThan(1.25)
+  })
+
+  it('leaves small trackpad deltas proportional, and in and out symmetric', () => {
+    expect(wheel(-4)).toBeCloseTo(Math.exp(4 * 0.00425))
+    expect(wheel(-4, 0, true)).toBeGreaterThan(wheel(-4))
+    expect(wheel(100) * wheel(-100)).toBeCloseTo(1)
   })
 })
 

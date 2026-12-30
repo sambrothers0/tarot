@@ -14,6 +14,8 @@ export type Fixtures = {
   flatZip: string
   /** The world as a folder on disk (the directory that holds level.dat). */
   folder: string
+  /** The same world laid out as 26.1 and later do, beside a datapack's dimension. */
+  modernFolder: string
   /** A directory holding two worlds, like `saves/`. */
   savesFolder: string
   /** A zip with no region files at all. */
@@ -46,6 +48,17 @@ export function writeFixtures(): Fixtures {
   )
 
   writeTree(path.join(dir, 'folder'), world)
+  const modern = new Map(
+    [...world].map(([name, data]) => [
+      name
+        .replace('/DIM-1/region/', '/dimensions/minecraft/the_nether/region/')
+        .replace('/DIM1/region/', '/dimensions/minecraft/the_end/region/')
+        .replace('TestWorld/region/', 'TestWorld/dimensions/minecraft/overworld/region/'),
+      data,
+    ]),
+  )
+  modern.set('TestWorld/dimensions/pack/sky/region/r.0.0.mca', new Uint8Array(0))
+  writeTree(path.join(dir, 'modern'), modern)
   const saves = path.join(dir, 'saves')
   writeTree(saves, world)
   writeTree(saves, buildWorld('OtherWorld'))
@@ -60,6 +73,7 @@ export function writeFixtures(): Fixtures {
     zip,
     flatZip,
     folder: path.join(dir, 'folder', 'TestWorld'),
+    modernFolder: path.join(dir, 'modern', 'TestWorld'),
     savesFolder: saves,
     emptyZip,
     notZip,

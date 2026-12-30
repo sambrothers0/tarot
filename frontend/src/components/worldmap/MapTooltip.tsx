@@ -1,7 +1,7 @@
 import { blockLabel } from '../../lib/blockTypes'
 import { copyTarget, groupByLayer } from './columns'
 import { LayerSwatch } from './LayerSwatch'
-import type { Hovered, MapLayer } from './types'
+import type { Hovered, MapLayer, PinNote } from './types'
 
 // A dense block type (stone, deepslate) can put hundreds of matches in a single
 // column, which would make an unreadable tooltip. Long stacks collapse in the
@@ -29,9 +29,11 @@ function stackRows(ys: number[], head: number, tail: number): (number | null)[] 
 export function MapTooltip({
   hovered,
   layers,
+  note,
   keyboard = false,
 }: {
   hovered: Hovered
+  note?: PinNote
   layers: MapLayer[]
   keyboard?: boolean
 }) {
@@ -43,7 +45,8 @@ export function MapTooltip({
       : stackRows(group.ys, STACK_HEAD, STACK_TAIL),
   }))
   const lineCount = groups.reduce((n, g) => n + g.rows.length + (multi ? 1 : 0), 0)
-  const below = hovered.sz < lineCount * 19 + 44
+  // A noted pin's title and description add up to about seven lines.
+  const below = hovered.sz < lineCount * 19 + 44 + (note?.title ? 20 : 0) + (note?.note ? 110 : 0)
   const copied = copyTarget(hovered)
   const action = keyboard ? 'Enter to copy lowest' : 'click to copy lowest'
 
@@ -55,6 +58,14 @@ export function MapTooltip({
       }`}
       style={{ left: hovered.sx, top: below ? hovered.sz + 12 : hovered.sz - 10 }}
     >
+      {note?.title || note?.note ? (
+        <div className="mb-1.5 w-max max-w-56 border-b border-white/10 pb-1.5 font-sans">
+          {note.title ? <p className="font-medium break-words text-white">{note.title}</p> : null}
+          {note.note ? (
+            <p className="text-[11px] break-words whitespace-pre-wrap text-slate-300">{note.note}</p>
+          ) : null}
+        </div>
+      ) : null}
       {groups.map((group, g) => (
         <div key={group.layer} className={g > 0 ? 'mt-1.5 border-t border-white/10 pt-1.5' : ''}>
           {multi ? (

@@ -248,6 +248,12 @@ isn't markup; nothing under `components/` reaches back up into a page.
   (`[{block_type, count, truncated}]`, migration `0003`) and tags its
   preview points `[x, z, layer]`; `block_type`/`count`/`truncated` stay the
   first block and the totals, which the API's `ScanIn` validator enforces.
+- **Pin notes.** A kept scan's nullable `pins` JSON column (migration `0004`,
+  `PUT /scans/{id}/pins`, whole list each time) holds a title, description,
+  colour and `faded` per `x, z`. `markColumns()` in `worldmap/columns.ts`
+  spreads a note over every column touching its own, so a portal is one pin.
+  `WorldMap` takes them as `notes` and reports clicks through `onPick`;
+  `components/scans/PinEditor.tsx` is the form. The index page passes neither.
 - `lib/api.ts` (fetch wrapper, token storage + `subscribeToken`, `accountsEnabled`), `lib/auth.ts`
   (sign-in/out, `/me`, delete, `pingApi()` wake-up for the cold-starting free
   host), `lib/googleIdentity.ts` (loads Google Identity Services on demand and
@@ -287,8 +293,9 @@ isn't markup; nothing under `components/` reaches back up into a page.
    into a tab crash. Treat it as load-bearing.
 2. **`parseRegionPath()` is the source of truth for dimension-from-path.** A
    member is a region file only if its path is `…/region/<name>.mca|.mcc`, and
-   the dimension comes from the parent dir (`DIM-1`→nether, `DIM1`→end, else
-   overworld). It also returns the `world` root above that, which is how a
+   the dimension comes from `dimensions/minecraft/<name>/` (26.1 on) or the
+   parent dir (`DIM-1`→nether, `DIM1`→end, else overworld); any other
+   `dimensions/<ns>/<name>/` is a mod's and is skipped. It also returns the `world` root above that, which is how a
    selection holding two worlds is rejected instead of silently plotting both on
    one map — easy to hit with a folder, since `saves/` is one level up.
 3. **Coordinates cross the wasm boundary as a flat `Int32Array`** of `x, y, z`

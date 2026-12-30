@@ -1,4 +1,4 @@
-*Last updated: 2 November 2026*
+*Last updated: 30 December 2026*
 
 Tarot is a free, personal project run by Sam Brothers ("I", "me"). This policy
 explains what Tarot collects, why, and what you can do about it.
@@ -52,8 +52,9 @@ the session immediately. Tarot does not use cookies.
 
 If you choose to keep a scan's result (a "reading") in your account, Tarot stores the block types
 searched for, the dimension, the name of the save file or folder, when the scan ran, how many
-of each block it found, the coordinates found (up to the first 100,000 of each), and any name
-you give the reading, so you can view them later. This only happens when you press
+of each block it found, the coordinates found (up to the first 100,000 of each), any name
+you give the reading, and any titles, descriptions, colours and greyed-out marks you add to its
+pins, so you can view them later. This only happens when you press
 Keep while signed in; nothing is kept automatically. Deleting a reading
 removes it from the database immediately.
 

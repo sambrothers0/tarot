@@ -9,10 +9,11 @@ import { coordinatesJson, MAX_MATCHES } from '../../lib/scanOptions'
 import { loadScanMatches } from '../../lib/savedScans'
 import type { SavedScanSummary } from '../../lib/savedScans'
 import { writeClipboard } from '../worldmap/clipboard'
-import type { BlockMatch } from '../worldmap/types'
+import type { BlockMatch, PinNote } from '../worldmap/types'
 import { MapLegend } from '../worldmap/MapLegend'
 import { useHiddenLayers } from '../worldmap/useHiddenLayers'
 import { WorldMap } from '../worldmap/WorldMap'
+import { PinEditor } from './PinEditor'
 import { ScanConstellation } from './ScanConstellation'
 import { BlockTitle, DimensionBadge, SourceLabel } from './ScanMeta'
 import { formatFull, timeAgo } from './when'
@@ -25,6 +26,7 @@ type Props = {
   onToggle: (id: string) => void
   onDelete: (id: string) => Promise<void>
   onRename: (id: string, name: string) => Promise<void>
+  onPins: (id: string, pins: PinNote[]) => Promise<void>
 }
 
 // The open/close animation's length; keep it in step with `duration-500` below.
@@ -48,7 +50,7 @@ type MapState =
 // place, the same WorldMap the index page draws, under a larger header. The
 // coordinates are fetched on open and dropped again once it has closed, so
 // only the open card holds a map's worth of matches.
-export function SavedScanCard({ scan, now, expanded, onToggle, onDelete, onRename }: Props) {
+export function SavedScanCard({ scan, now, expanded, onToggle, onDelete, onRename, onPins }: Props) {
   const cardRef = useRef<HTMLLIElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
@@ -77,6 +79,8 @@ export function SavedScanCard({ scan, now, expanded, onToggle, onDelete, onRenam
   const [renaming, setRenaming] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  // The pin whose note is being edited: the last one clicked.
+  const [pin, setPin] = useState<PinNote | null>(null)
   const { hidden, toggle: toggleLayer } = useHiddenLayers(map.kind === 'ready' ? map.matches : null)
 
   const load = () => {
@@ -165,6 +169,7 @@ export function SavedScanCard({ scan, now, expanded, onToggle, onDelete, onRenam
     if (!expanded) {
       loadRef.current++
       setMap({ kind: 'idle' })
+      setPin(null)
     }
   }
 
@@ -221,6 +226,13 @@ export function SavedScanCard({ scan, now, expanded, onToggle, onDelete, onRenam
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     }
+  }
+
+  const savePin = async (edited: PinNote) => {
+    const others = scan.pins.filter((p) => p.x !== edited.x || p.z !== edited.z)
+    const blank = !edited.title && !edited.note && edited.color == null && !edited.faded
+    await onPins(scan.id, blank ? others : [...others, edited])
+    setPin(null)
   }
 
   const title = scan.name || layersTitle(scan.layers)
@@ -415,7 +427,15 @@ export function SavedScanCard({ scan, now, expanded, onToggle, onDelete, onRenam
           >
             <div className="overflow-hidden rounded-2xl border border-violet-300/10 bg-slate-950/50">
               {map.kind === 'ready' ? (
-                <WorldMap matches={map.matches} layers={scan.layers} hidden={hidden} />
+                <WorldMap
+                  matches={map.matches}
+                  layers={scan.layers}
+                  hidden={hidden}
+                  notes={scan.pins}
+                  onPick={(x, z, note) =>
+                    setPin(note ?? { x, z, title: '', note: '', color: null, faded: false })
+                  }
+                />
               ) : (
                 <div className="flex aspect-square items-center justify-center p-6 text-center">
                   {map.kind === 'failed' ? (
@@ -438,6 +458,19 @@ export function SavedScanCard({ scan, now, expanded, onToggle, onDelete, onRenam
                 </div>
               )}
             </div>
+
+            {pin ? (
+              <PinEditor
+                key={`${pin.x},${pin.z}`}
+                pin={pin}
+                onSave={savePin}
+                onClose={() => setPin(null)}
+              />
+            ) : map.kind === 'ready' && map.matches.length > 0 ? (
+              <p className="mt-3 text-center text-xs text-slate-400">
+                Click a pin, or press Enter on it, to name it, colour it or grey it out.
+              </p>
+            ) : null}
 
             {map.kind === 'ready' ? (
               <MapLegend layers={scan.layers} hidden={hidden} onToggle={toggleLayer} className="mt-3" />
