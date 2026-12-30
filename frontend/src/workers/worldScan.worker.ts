@@ -2,7 +2,7 @@
 
 import { runPool } from './pool'
 import type { ScanTotals } from './pool'
-import { parseRegionPath } from './regionPath'
+import { baseName, parseRegionPath } from './regionPath'
 import type { RegionScanRequest, RegionScanResponse } from './regionScan.worker'
 import { openSave } from './source'
 import type { SaveEntry, SaveInput } from './source'
@@ -61,8 +61,6 @@ const post = (message: WorldScanResponse, transfer: Transferable[] = []) =>
     transfer,
   )
 
-const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
-
 function poolSize(regionCount: number): number {
   const cores = navigator.hardwareConcurrency || 4
   // Leave a core for this thread and the UI. That is less load-bearing than it
@@ -103,10 +101,12 @@ async function scanWorld(request: WorldScanRequest): Promise<ScanTotals> {
   const mca: SaveEntry[] = []
   const mcc: SaveEntry[] = []
   const worlds = new Set<string>()
+  const directories = new Set<string>()
   for (const entry of entries) {
     const region = parseRegionPath(entry.name)
     if (region?.dimension !== request.dimension) continue
     worlds.add(region.world)
+    directories.add(entry.name.slice(0, entry.name.lastIndexOf('/')))
     if (entry.name.endsWith('.mca')) mca.push(entry)
     else mcc.push(entry)
   }
@@ -124,6 +124,14 @@ async function scanWorld(request: WorldScanRequest): Promise<ScanTotals> {
     throw new Error(
       `That selection holds ${worlds.size} worlds (${names}). ` +
         'Pick a single world — the folder that contains level.dat, or a zip of it.',
+    )
+  }
+  if (directories.size > 1) {
+    // One world with this dimension in both the old and the 26.1 place. Reading
+    // both would count its blocks twice, and only the player knows which is live.
+    throw new Error(
+      `That world has two copies of its ${request.dimension} (${[...directories].sort().join(', ')}). ` +
+        'Move the one you no longer play out of the folder, then scan again.',
     )
   }
   // Fixed order, so a truncated result is reproducible across runs.

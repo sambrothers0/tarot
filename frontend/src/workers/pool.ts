@@ -1,4 +1,5 @@
 import type { RegionScanRequest, RegionScanResponse } from './regionScan.worker'
+import { baseName } from './regionPath'
 import type { SaveEntry } from './source'
 import type { RawMember } from './zip'
 
@@ -136,6 +137,7 @@ export function runPool(
         const message: RegionScanRequest = {
           type: 'region',
           index: task.index,
+          name: baseName(regions[task.index].name),
           data: task.member.data,
           method: task.member.method,
           size: task.member.uncompressedSize,

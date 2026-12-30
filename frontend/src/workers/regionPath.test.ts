@@ -18,13 +18,12 @@ describe('parseRegionPath', () => {
     // Deeper nesting: a zip of `saves/`, or a folder pick a level up.
     ['saves/My World/region/r.0.0.mca', 'overworld', 'saves/My World'],
     ['saves/My World/DIM-1/region/r.0.0.mca', 'nether', 'saves/My World'],
-    // Modded/datapack dimensions live under dimensions/<ns>/<name>/region and
-    // count as "anything else" — the overworld bucket, with their own world key.
-    [
-      'world/dimensions/mymod/sky/region/r.0.0.mca',
-      'overworld',
-      'world/dimensions/mymod/sky',
-    ],
+    // 26.1 moved all three under dimensions/minecraft/.
+    ['world/dimensions/minecraft/overworld/region/r.0.0.mca', 'overworld', 'world'],
+    ['world/dimensions/minecraft/the_nether/region/r.0.0.mca', 'nether', 'world'],
+    ['world/dimensions/minecraft/the_end/region/c.-1.40.mcc', 'end', 'world'],
+    ['dimensions/minecraft/the_nether/region/r.0.0.mca', 'nether', ''],
+    ['saves/A/dimensions/minecraft/the_end/region/r.0.0.mca', 'end', 'saves/A'],
     // Doubled or leading slashes are tolerated.
     ['/world//region/r.0.0.mca', 'overworld', 'world'],
   ])('%s → %s in %j', (path, dimension, world) => {
@@ -42,6 +41,10 @@ describe('parseRegionPath', () => {
     'world/DIM-1/entities/r.0.0.mca',
     'r.0.0.mca',
     'world/regions/r.0.0.mca',
+    // A mod's or datapack's dimension is none of the three.
+    'world/dimensions/mymod/sky/region/r.0.0.mca',
+    'world/dimensions/minecraft/custom/region/r.0.0.mca',
+    'world/dimensions/minecraft/the_nether/poi/r.0.0.mca',
     '',
   ])('%j is not a region file', (path) => {
     expect(parseRegionPath(path)).toBeNull()

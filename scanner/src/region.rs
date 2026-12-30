@@ -54,7 +54,8 @@ impl ExternalChunks {
         self.entries.push((name, data));
     }
 
-    fn get(&self, chunk_x: usize, chunk_z: usize) -> Option<&[u8]> {
+    /// Chunk positions are absolute, as the game names the files.
+    fn get(&self, chunk_x: i32, chunk_z: i32) -> Option<&[u8]> {
         if self.entries.is_empty() {
             return None;
         }
@@ -64,6 +65,15 @@ impl ExternalChunks {
             .find(|(key, _)| *key == name)
             .map(|(_, data)| data.as_slice())
     }
+}
+
+/// The region coordinates in a file name: `r.-1.2.mca` -> `(-1, 2)`.
+fn region_position(name: &str) -> Option<(i32, i32)> {
+    let (x, z) = name
+        .strip_prefix("r.")?
+        .strip_suffix(".mca")?
+        .split_once('.')?;
+    Some((x.parse().ok()?, z.parse().ok()?))
 }
 
 /// Inflate `payload` into `out`, refusing anything past the per-chunk ceiling.
@@ -91,12 +101,21 @@ fn decompress_into(compression: u8, payload: &[u8], out: &mut Vec<u8>) -> bool {
 /// Scan every generated chunk of one region file, feeding matches to `out`.
 ///
 /// The single-target form of [`scan_region_multi`].
-pub fn scan_region(data: &[u8], externals: &ExternalChunks, target: &[u8], out: &mut MatchSink) {
-    scan_region_multi(data, externals, &[target], std::slice::from_mut(out));
+pub fn scan_region(
+    data: &[u8],
+    name: &str,
+    externals: &ExternalChunks,
+    target: &[u8],
+    out: &mut MatchSink,
+) {
+    scan_region_multi(data, name, externals, &[target], std::slice::from_mut(out));
 }
 
 /// Scan every generated chunk of one region file for several blocks at once,
 /// feeding matches of `targets[i]` to `out[i]`.
+///
+/// `name` is the region's bare file name (`r.-1.2.mca`). It is the only record
+/// of where the region sits, which finding an oversized chunk's sidecar needs.
 ///
 /// Every chunk is inflated once however many targets there are — inflating is
 /// most of the cost of a scan, which is why several blocks are one pass and
@@ -105,6 +124,7 @@ pub fn scan_region(data: &[u8], externals: &ExternalChunks, target: &[u8], out: 
 /// chunk should not sink an otherwise-readable save.
 pub fn scan_region_multi(
     data: &[u8],
+    name: &str,
     externals: &ExternalChunks,
     targets: &[&[u8]],
     out: &mut [MatchSink],
@@ -114,6 +134,8 @@ pub fn scan_region_multi(
     if data.len() < LOCATION_TABLE_BYTES {
         return;
     }
+
+    let position = region_position(name);
 
     // One scratch buffer reused across all 1024 chunks — the inflated NBT is
     // consumed immediately, so there is no reason to reallocate per chunk.
@@ -150,7 +172,13 @@ pub fn scan_region_multi(
         let payload: &[u8] = if compression & EXTERNAL_FLAG != 0 {
             // Oversized chunk: payload lives in a sibling c.<x>.<z>.mcc file.
             compression &= !EXTERNAL_FLAG;
-            match externals.get(entry % 32, entry / 32) {
+            let sidecar = position.and_then(|(x, z)| {
+                externals.get(
+                    x.checked_mul(32)?.checked_add((entry % 32) as i32)?,
+                    z.checked_mul(32)?.checked_add((entry / 32) as i32)?,
+                )
+            });
+            match sidecar {
                 Some(bytes) => bytes,
                 None => continue,
             }
@@ -271,6 +299,7 @@ mod tests {
         let mut sink = MatchSink::new(10);
         scan_region(
             &region,
+            "r.0.0.mca",
             &ExternalChunks::new(),
             b"minecraft:stone",
             &mut sink,
@@ -286,6 +315,7 @@ mod tests {
         let mut sink = MatchSink::new(1);
         scan_region(
             &region,
+            "r.0.0.mca",
             &ExternalChunks::new(),
             b"minecraft:nether_portal",
             &mut sink,
@@ -300,6 +330,7 @@ mod tests {
         let mut sink = MatchSink::new(10);
         scan_region(
             &region,
+            "r.0.0.mca",
             &ExternalChunks::new(),
             b"minecraft:stone",
             &mut sink,
@@ -313,6 +344,7 @@ mod tests {
         // Too short to hold a location table.
         scan_region(
             &[1, 2, 3],
+            "r.0.0.mca",
             &ExternalChunks::new(),
             b"minecraft:stone",
             &mut sink,
@@ -320,15 +352,36 @@ mod tests {
         // Full-size table pointing at sectors that do not exist.
         let mut data = vec![0u8; SECTOR_BYTES];
         data[0..3].copy_from_slice(&[0xff, 0xff, 0xff]);
-        scan_region(&data, &ExternalChunks::new(), b"minecraft:stone", &mut sink);
+        scan_region(
+            &data,
+            "r.0.0.mca",
+            &ExternalChunks::new(),
+            b"minecraft:stone",
+            &mut sink,
+        );
         // Valid table, garbage payload.
         let mut data = vec![0u8; SECTOR_BYTES * 3];
         data[2] = 2;
         data[3] = 1;
         data[2 * SECTOR_BYTES + 3] = 200;
         data[2 * SECTOR_BYTES + 4] = COMPRESSION_ZLIB;
-        scan_region(&data, &ExternalChunks::new(), b"minecraft:stone", &mut sink);
+        scan_region(
+            &data,
+            "r.0.0.mca",
+            &ExternalChunks::new(),
+            b"minecraft:stone",
+            &mut sink,
+        );
         assert_eq!(sink.count(), 0.0);
+    }
+
+    #[test]
+    fn reads_the_region_position_from_its_name() {
+        assert_eq!(region_position("r.0.0.mca"), Some((0, 0)));
+        assert_eq!(region_position("r.-1.12.mca"), Some((-1, 12)));
+        for bad in ["", "r.1.mca", "r.1.2.3.mca", "r.x.0.mca", "c.0.0.mcc"] {
+            assert_eq!(region_position(bad), None, "{bad:?}");
+        }
     }
 
     #[test]

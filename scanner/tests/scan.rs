@@ -15,7 +15,7 @@ const PORTAL: &str = "minecraft:nether_portal";
 /// Scan `region` natively for `target`, returning `(count, triples)`.
 fn scan(region: &[u8], externals: &ExternalChunks, target: &str) -> (f64, Vec<[i32; 3]>) {
     let mut sink = MatchSink::new(usize::MAX / 3);
-    region::scan_region(region, externals, target.as_bytes(), &mut sink);
+    region::scan_region(region, REGION, externals, target.as_bytes(), &mut sink);
     let count = sink.count();
     let coords = sink.into_coords().as_chunks::<3>().0.to_vec();
     (count, coords)
@@ -23,7 +23,13 @@ fn scan(region: &[u8], externals: &ExternalChunks, target: &str) -> (f64, Vec<[i
 
 /// The JS surface for a single block, the way the app calls it with one type.
 fn js_scan(region: &[u8], externals: &JsExternalChunks, target: &str, limit: u32) -> ScanResult {
-    scan_region(region, externals, vec![target.to_string()], &[limit])
+    scan_region(
+        region,
+        REGION,
+        externals,
+        vec![target.to_string()],
+        &[limit],
+    )
 }
 
 fn no_externals() -> ExternalChunks {
@@ -259,6 +265,72 @@ fn oversized_chunks_are_read_from_their_sidecar() {
     let (count, coords) = scan(&region, &externals, PORTAL);
     assert_eq!(count, 1.0);
     assert_eq!(coords, vec![block_coords(3, 2, 0, 5)]);
+}
+
+#[test]
+fn sidecars_are_found_by_absolute_chunk_position() {
+    // Slot (3, 2) of r.-1.2 is chunk (-29, 66).
+    let nbt = chunk(
+        -29,
+        66,
+        vec![section(0, &[AIR, PORTAL], Some(&indices_with(&[5])))],
+    );
+    let (builder, _) = RegionBuilder::new().external(3 + 2 * 32, &nbt, Compression::Zlib);
+    let region = builder.build();
+    let mut externals = ExternalChunks::new();
+    externals.insert("c.-29.66.mcc".into(), Compression::Zlib.encode(&nbt));
+
+    let count = |name: &str| {
+        let mut sink = MatchSink::new(10);
+        region::scan_region(&region, name, &externals, PORTAL.as_bytes(), &mut sink);
+        sink.count()
+    };
+    assert_eq!(count("r.-1.2.mca"), 1.0);
+    // The same slot of another region is a different chunk.
+    assert_eq!(count("r.0.0.mca"), 0.0);
+}
+
+/// 26.3 palettes: bare strings, `id` compounds, or the two mixed, with the
+/// strings wrapped under an empty key.
+#[test]
+fn reads_every_modern_palette_form() {
+    let string = |name: &str| Tag::String(name.into());
+    let compound = |name: &str| {
+        Tag::compound(vec![
+            ("id", string(name)),
+            ("properties", Tag::compound(vec![("axis", string("x"))])),
+        ])
+    };
+    let wrapped = |name: &str| Tag::compound(vec![("", string(name))]);
+    let forms = [
+        Tag::List(8, vec![string(AIR), string(PORTAL)]),
+        Tag::List(10, vec![compound(AIR), compound(PORTAL)]),
+        Tag::List(10, vec![wrapped(AIR), compound(PORTAL)]),
+        Tag::List(10, vec![compound(AIR), wrapped(PORTAL)]),
+    ];
+    for palette in forms {
+        let states = Tag::compound(vec![
+            ("palette", palette.clone()),
+            ("data", Tag::LongArray(pack(&indices_with(&[5, 300]), 2))),
+        ]);
+        let nbt = chunk(
+            0,
+            0,
+            vec![Tag::compound(vec![
+                ("Y", Tag::Byte(0)),
+                ("block_states", states),
+            ])],
+        );
+        let region = RegionBuilder::new()
+            .chunk(0, &nbt, Compression::Zlib)
+            .build();
+        let (count, coords) = scan(&region, &no_externals(), PORTAL);
+        assert_eq!(count, 2.0, "{palette:?}");
+        assert_eq!(
+            coords,
+            vec![block_coords(0, 0, 0, 5), block_coords(0, 0, 0, 300)]
+        );
+    }
 }
 
 #[test]
@@ -516,7 +588,7 @@ fn one_pass_sorts_each_block_into_its_own_sink() {
     let region = framed_portal_region();
     let targets: [&[u8]; 2] = [PORTAL.as_bytes(), OBSIDIAN.as_bytes()];
     let mut sinks = [MatchSink::new(10_000), MatchSink::new(10_000)];
-    region::scan_region_multi(&region, &no_externals(), &targets, &mut sinks);
+    region::scan_region_multi(&region, REGION, &no_externals(), &targets, &mut sinks);
     let [portal, obsidian] = sinks;
     assert_eq!(portal.count(), 4.0);
     assert_eq!(obsidian.count(), 4.0 + 4096.0);
@@ -539,7 +611,7 @@ fn several_blocks_agree_with_scanning_each_alone() {
         MatchSink::new(usize::MAX / 3),
         MatchSink::new(usize::MAX / 3),
     ];
-    region::scan_region_multi(&region, &no_externals(), &targets, &mut sinks);
+    region::scan_region_multi(&region, REGION, &no_externals(), &targets, &mut sinks);
     for (sink, target) in sinks.into_iter().zip([OBSIDIAN, STONE, PORTAL]) {
         let (count, alone) = scan(&region, &no_externals(), target);
         assert_eq!(sink.count(), count, "{target}");
@@ -556,6 +628,7 @@ fn js_api_returns_runs_back_to_back_with_their_own_limits() {
     let externals = JsExternalChunks::new();
     let mut result = scan_region(
         &framed_portal_region(),
+        REGION,
         &externals,
         vec!["nether_portal".into(), OBSIDIAN.into()],
         &[2, 3],
@@ -573,6 +646,7 @@ fn js_api_tolerates_missing_limits_and_duplicate_targets() {
     let externals = JsExternalChunks::new();
     let mut result = scan_region(
         &framed_portal_region(),
+        REGION,
         &externals,
         vec![PORTAL.into(), PORTAL.into(), OBSIDIAN.into()],
         &[10],
@@ -586,7 +660,7 @@ fn js_api_tolerates_missing_limits_and_duplicate_targets() {
 #[test]
 fn js_api_with_no_targets_finds_nothing() {
     let externals = JsExternalChunks::new();
-    let mut result = scan_region(&framed_portal_region(), &externals, vec![], &[]);
+    let mut result = scan_region(&framed_portal_region(), REGION, &externals, vec![], &[]);
     assert!(result.counts().is_empty());
     assert!(result.lengths().is_empty());
     assert!(result.take_coords().is_empty());

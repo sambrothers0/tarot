@@ -52,10 +52,11 @@ fn prints_count_then_matches_in_sorted_file_order() {
             .build(),
     )
     .unwrap();
-    let (builder, (name, sidecar)) =
-        RegionBuilder::new().external(31, &one_portal(-1, 0, 2), Compression::Zlib);
+    // Slot 31 of r.-1.0 is chunk (-1, 0).
+    let nbt = one_portal(-1, 0, 2);
+    let (builder, _) = RegionBuilder::new().external(31, &nbt, Compression::Zlib);
     fs::write(dir.join("r.-1.0.mca"), builder.build()).unwrap();
-    fs::write(dir.join(name), sidecar).unwrap();
+    fs::write(dir.join("c.-1.0.mcc"), Compression::Zlib.encode(&nbt)).unwrap();
     fs::write(dir.join("notes.txt"), "not a region").unwrap();
 
     let (ok, stdout, _) = oracle(&[dir.to_str().unwrap(), "nether_portal"]);

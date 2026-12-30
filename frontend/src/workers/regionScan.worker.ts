@@ -33,6 +33,8 @@ export type RegionScanRequest =
   | {
       type: 'region'
       index: number
+      // Bare file name (`r.-1.2.mca`): it places the region's oversized chunks.
+      name: string
       data: Uint8Array<ArrayBuffer>
       method: number
       size: number
@@ -81,7 +83,13 @@ self.addEventListener('message', async (event: MessageEvent<RegionScanRequest>) 
       method: message.method,
       uncompressedSize: message.size,
     })
-    const result = scanRegion(region, externals, blockTypes, Uint32Array.from(message.limits))
+    const result = scanRegion(
+      region,
+      message.name,
+      externals,
+      blockTypes,
+      Uint32Array.from(message.limits),
+    )
     const counts = result.counts
     const lengths = result.lengths
     // Take the coordinates before freeing: `takeCoords` moves the buffer out of

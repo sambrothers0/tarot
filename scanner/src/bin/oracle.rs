@@ -61,7 +61,10 @@ fn main() -> ExitCode {
     let mut sink = MatchSink::new(limit);
     for path in &mca {
         match fs::read(path) {
-            Ok(data) => scan_region(&data, &externals, target.as_bytes(), &mut sink),
+            Ok(data) => {
+                let name = path.file_name().unwrap().to_string_lossy();
+                scan_region(&data, &name, &externals, target.as_bytes(), &mut sink)
+            }
             Err(err) => eprintln!("skipping {}: {err}", path.display()),
         }
     }
