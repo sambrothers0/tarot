@@ -6,8 +6,7 @@ import {
   copyTarget,
   describeColumn,
   layerPins,
-  sameColumn,
-} from './columns'
+  sameColumn, columnKey, markColumns } from './columns'
 import type { BlockMatch } from './types'
 import { projection } from './view'
 
@@ -107,6 +106,25 @@ describe('pins', () => {
 
   it('gives each layer its own pin per column it reaches', () => {
     expect(layerPins(mixed, 3).map((run) => [...run])).toEqual([[0, 0], [0, 0, 5, 5], []])
+  })
+})
+
+describe('markColumns', () => {
+  const note = (x: number, z: number) => ({ x, z, title: '', note: '', color: 0, faded: false })
+  const at = (x: number, z: number) => ({ x, y: 64, z, layer: 0 })
+
+  it('covers every column touching the noted one, and no others', () => {
+    const portal = note(-1, 5)
+    const marks = markColumns([at(-1, 5), at(0, 5), at(1, 6), at(3, 5)], [portal])
+    expect(marks.size).toBe(3)
+    expect(marks.get(columnKey(1, 6))).toBe(portal)
+    expect(marks.has(columnKey(3, 5))).toBe(false)
+  })
+
+  it('ignores a note with no column under it, and lets the first note win', () => {
+    const first = note(0, 0)
+    const marks = markColumns([at(0, 0), at(1, 0)], [note(50, 50), first, note(1, 0)])
+    expect([...marks.values()]).toEqual([first, first])
   })
 })
 

@@ -27,7 +27,7 @@ export function ScanProgress({ phase, dimension, done, total }: Props) {
           <span className="indeterminate-bar" />
         </div>
         <p className="mt-2 text-xs text-slate-400">
-          Reading what the world remembers — everything stays on this device.
+          Listing the save's files. Nothing leaves this device.
         </p>
       </Frame>
     )

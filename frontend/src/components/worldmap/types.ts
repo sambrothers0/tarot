@@ -20,6 +20,18 @@ export type MapLayer = {
   truncated: boolean
 }
 
+// A person's note on one pin of a kept scan: a title, a description, a colour
+// (an index into LAYER_STYLES, null for the block's own), or greyed out because
+// it no longer matters. `x, z` is the column it was made on.
+export type PinNote = {
+  x: number
+  z: number
+  title: string
+  note: string
+  color: number | null
+  faded: boolean
+}
+
 export type View = {
   // World coordinate sitting at the centre of the viewport, plus the current
   // scale in screen-pixels-per-block.

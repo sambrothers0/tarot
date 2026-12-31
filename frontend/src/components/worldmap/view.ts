@@ -12,6 +12,25 @@ const GRID_STEPS = [
 
 export const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value))
 
+// Zoom per pixel of wheel travel. A trackpad pinch arrives as ctrl+wheel with
+// much smaller deltas than a mouse notch, so it gets a higher gain.
+const WHEEL_GAIN = 0.00425
+const PINCH_GAIN = 0.017
+// The most one wheel event may zoom, as a natural log: about 1.2x. How far a
+// notch claims to scroll depends on the mouse and the OS's lines-per-notch
+// setting, so without a ceiling some mice cross the whole range in a few clicks.
+const MAX_WHEEL_STEP = 0.18
+// A line of scroll in pixels, for wheels that report lines or pages.
+const LINE_PX = 16
+const PAGE_PX = 400
+
+/** The factor a wheel event multiplies the zoom by. */
+export function wheelZoom(event: Pick<WheelEvent, 'deltaMode' | 'deltaY' | 'ctrlKey'>): number {
+  const unit = event.deltaMode === 1 ? LINE_PX : event.deltaMode === 2 ? PAGE_PX : 1
+  const step = event.deltaY * unit * (event.ctrlKey ? PINCH_GAIN : WHEEL_GAIN)
+  return Math.exp(-clamp(step, -MAX_WHEEL_STEP, MAX_WHEEL_STEP))
+}
+
 export function niceStep(ppb: number): number {
   const blocks = GRID_TARGET_PX / ppb
   for (const step of GRID_STEPS) if (step >= blocks) return step

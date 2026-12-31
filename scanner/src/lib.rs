@@ -88,6 +88,7 @@ impl ScanResult {
 
 /// Scan one region file (`.mca`) for every block in `block_types` at once.
 ///
+/// `name` is the region's bare file name, which places its oversized chunks.
 /// `limits[i]` caps how many coordinates are *retained* for `block_types[i]`
 /// (a missing limit means 0); the returned counts are always the true totals.
 /// A bare block id is namespaced (`stone` becomes `minecraft:stone`), matching
@@ -97,6 +98,7 @@ impl ScanResult {
 #[wasm_bindgen(js_name = scanRegion)]
 pub fn scan_region(
     mca: &[u8],
+    name: &str,
     externals: &ExternalChunks,
     block_types: Vec<String>,
     limits: &[u32],
@@ -110,7 +112,7 @@ pub fn scan_region(
     let mut sinks: Vec<MatchSink> = (0..targets.len())
         .map(|i| MatchSink::new(limits.get(i).copied().unwrap_or(0) as usize))
         .collect();
-    region::scan_region_multi(mca, &externals.inner, &target_bytes, &mut sinks);
+    region::scan_region_multi(mca, name, &externals.inner, &target_bytes, &mut sinks);
 
     let counts = sinks.iter().map(MatchSink::count).collect();
     let mut lengths = Vec::with_capacity(sinks.len());

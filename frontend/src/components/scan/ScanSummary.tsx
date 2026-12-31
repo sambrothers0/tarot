@@ -98,13 +98,12 @@ export function ScanSummary({ result, onError, save, onShowMap }: Props) {
           <p className="mt-2 text-xs text-amber-200/80">
             {multi ? (
               <>
-                * The world holds more of {truncatedNames} than the map can carry — only the first{' '}
-                {cap} of each are shown.
+                * There are more {truncatedNames} than the map can show. It has the first {cap} of
+                each.
               </>
             ) : (
               <>
-                The world holds more than the map can carry — only the first {cap} are shown. Try a
-                rarer block for a complete reading.
+                That&rsquo;s more than the map can show, so it has the first {cap}.
               </>
             )}
           </p>

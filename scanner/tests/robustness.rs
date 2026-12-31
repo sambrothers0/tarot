@@ -104,7 +104,7 @@ fn arbitrary_bytes_as_a_region_never_panic() {
         let len = rng.below(3 * SECTOR);
         let bytes: Vec<u8> = (0..len).map(|_| rng.next_u64() as u8).collect();
         let mut sink = MatchSink::new(10);
-        scan_region(&bytes, &externals, PORTAL, &mut sink);
+        scan_region(&bytes, REGION, &externals, PORTAL, &mut sink);
     }
 }
 
@@ -121,7 +121,7 @@ fn corrupted_region_files_never_panic() {
     externals.insert(name, sidecar);
 
     let mut sink = MatchSink::new(0);
-    scan_region(&region, &externals, PORTAL, &mut sink);
+    scan_region(&region, REGION, &externals, PORTAL, &mut sink);
     let full = sink.count();
     assert_eq!(full, 4.0 * full_count(&nbt));
 
@@ -142,7 +142,7 @@ fn corrupted_region_files_never_panic() {
             bytes.truncate(rng.below(bytes.len()));
         }
         let mut sink = MatchSink::new(10);
-        scan_region(&bytes, &externals, PORTAL, &mut sink);
+        scan_region(&bytes, REGION, &externals, PORTAL, &mut sink);
     }
 }
 

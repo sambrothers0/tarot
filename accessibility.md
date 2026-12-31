@@ -146,6 +146,13 @@ card happens instantly instead of smoothly.
 - Every touch target is at least 24×24px (2.5.8). The smallest, the pill
   toggles and the Fit button, are about 26px tall.
 
+### Notes on a kept reading's pins
+
+Enter on a pin copies it and opens its form directly after the map in tab
+order; Escape in the form closes it and leaves the map open. Colours are radio
+buttons with names. A note's title, description and "greyed out" are spoken
+with the location, so its colour is never the only signal.
+
 ## Known gaps
 
 These are the places where AA is either not met or only met through an

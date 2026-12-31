@@ -143,7 +143,7 @@ class GuardMiddleware:
 
         if limits.egress.exhausted() and scope["path"] != "/health":
             await _reply(
-                send, 503, "The server is resting until tomorrow.", retry_after(3600)
+                send, 503, "The server has hit its daily limit. Try again tomorrow.", retry_after(3600)
             )
             return
 

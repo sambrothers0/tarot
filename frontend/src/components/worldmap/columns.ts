@@ -1,5 +1,5 @@
 import { blockLabel } from '../../lib/blockTypes'
-import type { BlockMatch, ColumnBlock, Hovered, MapLayer, Size, View } from './types'
+import type { BlockMatch, ColumnBlock, Hovered, MapLayer, PinNote, Size, View } from './types'
 import { projection } from './view'
 
 // How close (in screen px) the pointer has to be to a pin to pick it up.
@@ -77,8 +77,28 @@ export function layerPins(matches: BlockMatch[], layerCount: number): Int32Array
   return runs.map((run) => Int32Array.from(run))
 }
 
+// Which note each column wears. A note covers every column touching the one it
+// was made on, so the two columns of a portal are marked as one. Where two
+// notes reach the same column, the first wins.
+export function markColumns(matches: BlockMatch[], notes: PinNote[]): Map<number, PinNote> {
+  const marks = new Map<number, PinNote>()
+  if (notes.length === 0) return marks
+  const columns = new Set(matches.map((m) => columnKey(m.x, m.z)))
+  for (const note of notes) {
+    const queue = [columnKey(note.x, note.z)]
+    for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
+      if (!columns.has(key) || marks.has(key)) continue
+      marks.set(key, note)
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dz = -1; dz <= 1; dz++) queue.push(key + dx * 2 ** 26 + dz)
+      }
+    }
+  }
+  return marks
+}
+
 // World coordinates stay within ±2^25, so this key is exact.
-const columnKey = (x: number, z: number) => (x + 2 ** 25) * 2 ** 26 + (z + 2 ** 25)
+export const columnKey = (x: number, z: number) => (x + 2 ** 25) * 2 ** 26 + (z + 2 ** 25)
 
 // Whether two hovers would render identically. The anchor is derived from the
 // pin's world position, so sliding the pointer around inside one pin's hit

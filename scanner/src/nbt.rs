@@ -210,8 +210,22 @@ struct Palette {
     any: bool,
 }
 
-/// Read a section's `palette` list, tagging each entry whose `Name` is one of
+/// The index plus one of the target called `name`, or 0 if there is none.
+fn target_tag(name: &[u8], targets: &[&[u8]]) -> u8 {
+    targets
+        .iter()
+        .take(MAX_TARGETS)
+        .position(|t| *t == name)
+        .map_or(0, |i| i as u8 + 1)
+}
+
+/// Read a section's `palette` list, tagging each entry whose block id is one of
 /// the targets with that target's index plus one.
+///
+/// Up to 26.2 an entry is a compound with the id under `Name`. From 26.3 it is
+/// a compound with the id under `id`, or a bare string when the block has no
+/// properties; a list mixing the two wraps each string in a compound under an
+/// empty key, because an NBT list holds a single type.
 ///
 /// The reference implementation decodes every name into a string and then
 /// builds a set of matching indices; here the names are compared as raw bytes,
@@ -220,7 +234,8 @@ struct Palette {
 /// The first target that equals a name wins, so a duplicated target gets
 /// nothing — the caller is expected to pass distinct ones.
 fn read_palette(buf: &[u8], pos: usize, targets: &[&[u8]]) -> Option<Palette> {
-    // List header: element type (compound) + entry count.
+    // List header: element type (compound or string) + entry count.
+    let elem = byte_at(buf, pos)?;
     let count = i32_at(buf, pos + 1)?;
     let mut pos = pos.checked_add(5)?;
     if count < 0 || count as usize > MAX_PALETTE_ENTRIES {
@@ -232,6 +247,14 @@ fn read_palette(buf: &[u8], pos: usize, targets: &[&[u8]]) -> Option<Palette> {
     let mut any = false;
     for _ in 0..count {
         let mut hit = 0u8;
+        if elem == TAG_STRING {
+            let (next, name) = read_name(buf, pos)?;
+            pos = next;
+            hit = target_tag(name, targets);
+            any |= hit != 0;
+            target.push(hit);
+            continue;
+        }
         loop {
             let child = byte_at(buf, pos)?;
             pos += 1;
@@ -240,14 +263,10 @@ fn read_palette(buf: &[u8], pos: usize, targets: &[&[u8]]) -> Option<Palette> {
             }
             let (next, key) = read_name(buf, pos)?;
             pos = next;
-            if child == TAG_STRING && key == b"Name" {
+            if child == TAG_STRING && matches!(key, b"Name" | b"id" | b"") {
                 let (next, name) = read_name(buf, pos)?;
                 pos = next;
-                hit = targets
-                    .iter()
-                    .take(MAX_TARGETS)
-                    .position(|t| *t == name)
-                    .map_or(0, |i| i as u8 + 1);
+                hit = target_tag(name, targets);
             } else {
                 pos = skip(buf, pos, child, 1)?;
             }

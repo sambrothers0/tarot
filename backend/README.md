@@ -20,6 +20,7 @@ hosted on Google Cloud Run (free tier, scales to zero).
 | POST | `/scans` | bearer | Save a scan. `coords` is base64 of the browser-packed blob (`frontend/src/lib/coordsCodec.ts`). 201. |
 | GET | `/scans/{id}/coords` | bearer | The packed blob, `application/octet-stream`, cached `immutable` by the browser. |
 | PATCH | `/scans/{id}` | bearer | `{name}` — rename; blank clears it. |
+| PUT | `/scans/{id}/pins` | bearer | `{pins: [{x, z, title, note, color, faded}]}` — replace the notes on the map's pins, 100 at most. |
 | DELETE | `/scans/{id}` | bearer | 204. |
 
 Interactive docs at `/docs` when running.

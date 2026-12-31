@@ -66,7 +66,7 @@ function App() {
     }
     const types = pending.blockTypes
     if (types.length === 0) {
-      setError('Add a block type to scan for — nether_portal, say.')
+      setError('Add a block type to scan for, such as nether_portal.')
       return
     }
 

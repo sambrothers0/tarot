@@ -15,6 +15,9 @@ use flate2::Compression as Level;
 
 pub const SECTOR: usize = 4096;
 
+/// The file name built regions are scanned under, unless a test says otherwise.
+pub const REGION: &str = "r.0.0.mca";
+
 /// An NBT value. Only what the tests need to describe a chunk.
 #[derive(Clone, Debug)]
 pub enum Tag {
@@ -313,7 +316,8 @@ impl RegionBuilder {
     }
 
     /// An oversized chunk whose payload lives in `c.<x>.<z>.mcc`. Returns the
-    /// sidecar alongside, keyed the way the scanner looks it up.
+    /// sidecar alongside, named as the game would for region [`REGION`]; in any
+    /// other region the name's chunk position is offset by 32 per region.
     pub fn external(
         mut self,
         slot: usize,

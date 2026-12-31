@@ -67,6 +67,13 @@ for (const dimension of Object.keys(EXPECTED) as Dimension[]) {
   })
 }
 
+for (const dimension of Object.keys(EXPECTED) as Dimension[]) {
+  test(`a 26.x world scans its ${dimension}`, async ({ page }) => {
+    await scan(page, { kind: 'folder', path: fx.modernFolder }, { dimension })
+    expect(await resultCount(page)).toBe(EXPECTED[dimension].count)
+  })
+}
+
 test('a zip without a root folder and with stored members scans the same', async ({ page }) => {
   await scan(page, { kind: 'zip', path: fx.flatZip })
   expect(await resultCount(page)).toBe(EXPECTED.overworld.count)

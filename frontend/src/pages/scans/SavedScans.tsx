@@ -9,7 +9,7 @@ import { SavedScanCard } from '../../components/scans/SavedScanCard'
 import { dayHeading } from '../../components/scans/when'
 import { accountsEnabled } from '../../lib/api'
 import { signInWithGoogle } from '../../lib/auth'
-import { deleteSavedScan, listSavedScans, renameSavedScan } from '../../lib/savedScans'
+import { deleteSavedScan, listSavedScans, renameSavedScan, savePins } from '../../lib/savedScans'
 import type { SavedScanSummary } from '../../lib/savedScans'
 import { useSignedIn } from '../../lib/useSignedIn'
 
@@ -83,14 +83,12 @@ function ScanList() {
     )
   }
 
-  const rename = async (id: string, name: string) => {
-    const renamed = await renameSavedScan(id, name)
+  const replace = (updated: SavedScanSummary) =>
     setList((current) =>
       current.kind === 'ready'
-        ? { ...current, scans: current.scans.map((s) => (s.id === id ? renamed : s)) }
+        ? { ...current, scans: current.scans.map((s) => (s.id === updated.id ? updated : s)) }
         : current,
     )
-  }
 
   const toggle = (id: string) => setOpenId((current) => (current === id ? null : id))
 
@@ -157,7 +155,8 @@ function ScanList() {
                   expanded={openId === scan.id}
                   onToggle={toggle}
                   onDelete={remove}
-                  onRename={rename}
+                  onRename={async (id, name) => replace(await renameSavedScan(id, name))}
+                  onPins={async (id, pins) => replace(await savePins(id, pins))}
                 />
               ))}
             </ul>
@@ -187,7 +186,7 @@ function SignedOut() {
   return (
     <Panel
       title="Sign in to see your readings"
-      body="Readings you keep follow your Google account. Your worlds never leave your device — only the coordinates that were found."
+      body="Readings are saved to your Google account. That covers the coordinates a scan found, never the world itself."
     >
       <GoogleSignInButton onCredential={handleCredential} onError={setError} busy={busy} />
       {error ? <p role="alert" className="mt-3 text-xs text-red-200">{error}</p> : null}

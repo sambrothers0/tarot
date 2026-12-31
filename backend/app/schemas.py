@@ -87,6 +87,30 @@ class ScanRename(BaseModel):
     name: str | None = Field(default=None, max_length=100)
 
 
+class Pin(BaseModel):
+    """A note on one pin of a kept scan's map, found by the column it stands on."""
+
+    x: WorldCoord
+    z: WorldCoord
+    title: str = Field(default="", max_length=60)
+    note: str = Field(default="", max_length=300)
+    # An index into the frontend's six pin colours; null keeps the block's own.
+    color: BlockIndex | None = None
+    faded: bool = False
+
+
+class PinsIn(BaseModel):
+    # The whole list each time. The cap keeps the scan list, which carries it, small.
+    pins: list[Pin] = Field(max_length=100)
+
+    @field_validator("pins")
+    @classmethod
+    def _one_note_per_column(cls, pins: list[Pin]) -> list[Pin]:
+        if len({(p.x, p.z) for p in pins}) != len(pins):
+            raise ValueError("pins must be distinct")
+        return pins
+
+
 class ScanOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -101,6 +125,7 @@ class ScanOut(BaseModel):
     truncated: bool
     blocks: list[BlockCount] | None
     preview: list[tuple[int, int] | tuple[int, int, int]]
+    pins: list[Pin] | None
 
     @field_validator("scanned_at")
     @classmethod

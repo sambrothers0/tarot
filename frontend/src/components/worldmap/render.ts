@@ -21,16 +21,20 @@ export type Scene = {
   size: Size
   dpr: number
   view: View
-  // Per layer, its distinct columns as flat `x, z` pairs (see `layerPins`).
-  // A hidden layer's run is simply empty.
+  // Runs of distinct columns as flat `x, z` pairs, topmost first: one per layer
+  // (see `layerPins`), with noted pins split into runs of their own.
   pins: Int32Array[]
-  // How each layer's pins look, by layer index.
+  // How each run's pins look, by the same index.
   styles: readonly LayerStyle[]
+  // Whether the scan holds several blocks, whose shapes need the larger pin.
+  shaped: boolean
+  // Titles written beside their pins.
+  labels: { x: number; z: number; text: string }[]
   hovered: Hovered | null
 }
 
 export function drawMap(ctx: CanvasRenderingContext2D, scene: Scene) {
-  const { size, dpr, view, pins, styles, hovered } = scene
+  const { size, dpr, view, pins, styles, shaped, labels, hovered } = scene
   const { w, h } = size
   const proj = projection(view, size)
 
@@ -40,7 +44,6 @@ export function drawMap(ctx: CanvasRenderingContext2D, scene: Scene) {
 
   drawVignette(ctx, size)
   drawGrid(ctx, size, proj, niceStep(view.ppb))
-  const shaped = styles.length > 1
   const r = shaped ? SHAPED_R : POINT_R
   // Last layer first, so the first block type — the one the player put first —
   // sits on top where two share a column.
@@ -54,6 +57,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, scene: Scene) {
     if (shaped) drawPins(ctx, size, spriteFor(style, r, 'outline', dpr), dpr, proj, pins[layer])
     drawPins(ctx, size, spriteFor(style, r, 'glyph', dpr), dpr, proj, pins[layer])
   }
+  drawLabels(ctx, proj, labels, r)
   if (hovered) drawHoverRing(ctx, proj, hovered, r)
   drawAxisChips(ctx, size)
 
@@ -180,6 +184,26 @@ function drawPins(
     const py = proj.toSz(pins[i + 1])
     if (px < -half || px > w + half || py < -half || py > h + half) continue
     ctx.drawImage(sprite, px - half, py - half, side, side)
+  }
+}
+
+function drawLabels(
+  ctx: CanvasRenderingContext2D,
+  proj: Projection,
+  labels: Scene['labels'],
+  r: number,
+) {
+  ctx.font = LABEL_FONT
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.lineWidth = 3
+  ctx.strokeStyle = PANE
+  ctx.fillStyle = 'rgba(237, 233, 254, 0.95)'
+  for (const { x, z, text } of labels) {
+    const px = proj.toSx(x) + r + 6
+    const py = proj.toSz(z)
+    ctx.strokeText(text, px, py)
+    ctx.fillText(text, px, py)
   }
 }
 

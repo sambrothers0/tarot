@@ -20,8 +20,8 @@ saved anywhere.
 
 Signing in with Google is optional. If you do, Tarot stores your Google account
 ID, email, name and profile picture, so you can be recognised next time, plus
-any readings you choose to keep: a scan's block, dimension, save name and the
-coordinates it found. Your save itself is never sent, signed in or not, and
+any readings you choose to keep: a scan's block, dimension, save name, the
+coordinates it found and any notes you add to its pins. Your save itself is never sent, signed in or not, and
 "Delete account" removes everything.
 
 This means that your own machine is performing the computation with no waiting around for a large file upload. It also means the website's performance is dependent on the specs of your computer, likely a benefit to most technical players.
@@ -69,6 +69,10 @@ under the map. Press a block in that key to take it off the map, which is how
 you see what a common block is hiding. Where two blocks share a spot, the
 tooltip lists both, and a click copies the lowest block of whichever you
 listed first, so a portal copies its floor and not its frame.
+
+**Notes on pins.** Open a reading you've kept and click a pin to give it a title,
+a description or a colour, or to grey it out if it no longer matters. Blocks that
+touch count as one pin, so a note covers the whole portal.
 
 ## Notes and limits
 
